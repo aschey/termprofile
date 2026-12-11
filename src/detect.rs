@@ -721,22 +721,23 @@ impl Detector {
                 return TermProfile::TrueColor;
             }
             "iterm.app" => {
-                let term_program_version = self
-                    .vars
-                    .meta
-                    .term_program_version
-                    .value()
-                    .split(".")
-                    .next()
-                    .and_then(|v| v.parse::<u32>().ok())
-                    .unwrap_or(0);
-                if term_program_version >= 3 {
+                if self.term_program_major_version() >= 3 {
                     return TermProfile::TrueColor;
                 } else {
                     return TermProfile::Ansi256;
                 }
             }
-            "apple_terminal" => return TermProfile::Ansi256,
+            "apple_terminal" => {
+                // Supported as of macOS 26 (build 464): https://github.com/ratatui/ratatui/issues/1972
+                // Screen and older versions of tmux keep the outer terminal's TERM_PROGRAM, so it
+                // doesn't tell us whether truecolor will make it through them.
+                let is_multiplexer = prefix_or_equal(&term, SCREEN) || self.is_tmux();
+                if self.term_program_major_version() >= 464 && !is_multiplexer {
+                    return TermProfile::TrueColor;
+                } else {
+                    return TermProfile::Ansi256;
+                }
+            }
             _ => {}
         }
 
@@ -795,6 +796,18 @@ impl Detector {
         }
 
         profile
+    }
+
+    /// Leading number of `TERM_PROGRAM_VERSION`, or 0 if it's missing or invalid.
+    fn term_program_major_version(&self) -> u32 {
+        self.vars
+            .meta
+            .term_program_version
+            .value()
+            .split(".")
+            .next()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0)
     }
 
     fn is_tmux(&self) -> bool {
