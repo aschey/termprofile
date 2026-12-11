@@ -242,10 +242,41 @@ fn tmux_truecolor() {
     assert_eq!(TermProfile::TrueColor, support);
 }
 
-#[test]
-fn apple_terminal() {
-    let vars = make_vars(&ForceTerminal, &[("TERM_PROGRAM", "apple_terminal")]);
-    let support = TermProfile::detect_with_vars(vars);
+#[rstest]
+#[case::missing_version(None, TermProfile::Ansi256)]
+#[case::invalid_version(Some("invalid"), TermProfile::Ansi256)]
+#[case::macos_15(Some("455.1"), TermProfile::Ansi256)]
+#[case::before_truecolor(Some("463.9"), TermProfile::Ansi256)]
+#[case::macos_26(Some("464"), TermProfile::TrueColor)]
+#[case::newer_dotted(Some("470.2"), TermProfile::TrueColor)]
+fn apple_terminal(
+    #[case] version: Option<&str>,
+    #[case] expected: TermProfile,
+    #[values(None, Some("truecolor"))] colorterm: Option<&str>,
+) {
+    let mut vars = vec![
+        ("TERM_PROGRAM", "Apple_Terminal"),
+        ("TERM", "xterm-256color"),
+    ];
+    vars.extend(version.map(|v| ("TERM_PROGRAM_VERSION", v)));
+    vars.extend(colorterm.map(|v| ("COLORTERM", v)));
+    let support = TermProfile::detect_with_vars(make_vars(&ForceTerminal, &vars));
+    assert_eq!(expected, support);
+}
+
+#[rstest]
+#[case::screen(&[("TERM", "screen")])]
+#[case::screen_256color(&[("TERM", "screen.xterm-256color")])]
+#[case::tmux(&[("TERM", "screen-256color"), ("TMUX", "/tmp/tmux-501/default,1,0")])]
+#[case::tmux_custom_term(&[("TERM", "xterm-256color"), ("TMUX", "/tmp/tmux-501/default,1,0")])]
+fn apple_terminal_multiplexer(#[case] multiplexer_vars: &[(&str, &str)]) {
+    let mut vars = vec![
+        ("TERM_PROGRAM", "Apple_Terminal"),
+        ("TERM_PROGRAM_VERSION", "470.2"),
+        ("COLORTERM", "truecolor"),
+    ];
+    vars.extend(multiplexer_vars);
+    let support = TermProfile::detect_with_vars(make_vars(&ForceTerminal, &vars));
     assert_eq!(TermProfile::Ansi256, support);
 }
 
